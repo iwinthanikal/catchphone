@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShieldAI | Enterprise Proctoring</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <style>
+        .glass { background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .bento-card { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .bento-card:hover { transform: translateY(-4px); border-color: #6366f1; }
+        @keyframes pulse-red { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 50% { box-shadow: 0 0 20px 10px rgba(239, 68, 68, 0.2); } }
+        .violation-active { animation: pulse-red 1s infinite; border: 2px solid #ef4444 !important; }
+    </style>
+</head>
+<body class="bg-[#020617] text-slate-200 min-h-screen flex font-sans">
+
+    <nav class="w-20 lg:w-64 border-r border-slate-800 flex flex-col items-center py-8 space-y-8 glass z-50">
+        <div class="h-10 w-10 bg-indigo-600 rounded-xl flex items-center justify-center font-bold text-white">S</div>
+        <div class="space-y-6 flex-1 text-slate-400">
+            <div class="cursor-pointer hover:text-indigo-400">Dashboard</div>
+            <div class="cursor-pointer hover:text-indigo-400">Reports</div>
+            <div class="cursor-pointer hover:text-indigo-400">Integrations</div>
+        </div>
+    </nav>
+
+    <main class="flex-1 p-6 lg:p-10 space-y-8 max-w-7xl mx-auto">
+        
+        <header class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight text-white">Security Command</h1>
+                <p class="text-slate-400 mt-1">Real-time behavior analysis & object detection</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span id="status-dot" class="h-3 w-3 rounded-full bg-slate-600"></span>
+                <span id="status-text" class="text-sm font-medium">Ready to start</span>
+                <button id="startBtn" class="ml-4 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-semibold transition">Initialize AI</button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-12 gap-6">
+            
+            <div id="videoCard" class="col-span-12 lg:col-span-8 glass rounded-3xl p-4 bento-card relative overflow-hidden">
+                <div class="flex items-center justify-between mb-4 px-2">
+                    <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Live Intel Feed</span>
+                    <span class="px-2 py-1 bg-indigo-500/10 text-indigo-400 text-[10px] rounded border border-indigo-500/20">HD ENCRYPTED</span>
+                </div>
+                <div class="relative rounded-2xl overflow-hidden bg-black aspect-video">
+                    <video id="webcam" autoplay muted playsinline class="w-full h-full object-cover scale-x-[-1]"></video>
+                    <canvas id="canvas" class="absolute inset-0 w-full h-full scale-x-[-1]"></canvas>
+                </div>
+            </div>
+
+            <div class="col-span-12 lg:col-span-4 space-y-6">
+                <div class="glass rounded-3xl p-6 bento-card h-full">
+                    <h3 class="text-sm font-bold uppercase tracking-widest text-slate-500 mb-6">Violation Log</h3>
+                    <div id="logs" class="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+                        <p class="text-sm text-slate-500 italic">Waiting for session start...</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // Core AI Logic with High Sensitivity
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas');
+        const startBtn = document.getElementById('startBtn');
+        const statusText = document.getElementById('status-text');
+        const statusDot = document.getElementById('status-dot');
+        const videoCard = document.getElementById('videoCard');
+        const logsContainer = document.getElementById('logs');
+        
+        let model = null;
+        let isDetecting = false;
+
+        function logViolation(type) {
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const entry = document.createElement('div');
+            entry.className = 'flex items-center justify-between p-3 bg-red-500/10 border border-red-500/20 rounded-xl animate-pulse';
+            entry.innerHTML = `<span class="text-xs text-red-400 font-bold">${type}</span><span class="text-[10px] text-slate-500">${time}</span>`;
+            logsContainer.prepend(entry);
+        }
+
+        async function detect() {
+            if (!isDetecting) return;
+            const predictions = await model.detect(video, 10, 0.4);
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            let phoneFound = false;
+            predictions.forEach(p => {
+                if (p.class === 'cell phone') {
+                    phoneFound = true;
+                    ctx.strokeStyle = '#6366f1'; // Indigo color
+                    ctx.lineWidth = 4;
+                    ctx.setLineDash([10, 5]);
+                    ctx.strokeRect(p.bbox[0], p.bbox[1], p.bbox[2], p.bbox[3]);
+                }
+            });
+
+            if (phoneFound) {
+                videoCard.classList.add('violation-active');
+                statusDot.className = 'h-3 w-3 rounded-full bg-red-500';
+                statusText.innerText = "SECURITY BREACH";
+                logViolation("DEVICE DETECTED");
+            } else {
+                videoCard.classList.remove('violation-active');
+                statusDot.className = 'h-3 w-3 rounded-full bg-emerald-500 animate-pulse';
+                statusText.innerText = "SECURE SESSION";
+            }
+            requestAnimationFrame(detect);
+        }
+
+        startBtn.addEventListener('click', async () => {
+            startBtn.classList.add('opacity-0', 'pointer-events-none');
+            statusText.innerText = "Initializing Neural Core...";
+            
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+                video.srcObject = stream;
+                model = await cocoSsd.load();
+                isDetecting = true;
+                logsContainer.innerHTML = ''; // Clear start msg
+                
+                video.onloadedmetadata = () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    detect();
+                };
+            } catch (err) {
+                statusText.innerText = "Camera Error";
+            }
+        });
+    </script>
+</body>
+</html>
